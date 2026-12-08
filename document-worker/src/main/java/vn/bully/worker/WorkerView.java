@@ -17,7 +17,7 @@ public final class WorkerView {
             var root = new VBox(12, status, FxSupport.logs(log)); root.setPadding(new Insets(16));
             var timer = new Timeline(new KeyFrame(Duration.seconds(0.5), event -> {
                 var s = state.status();
-                status.setText("Worker: " + s.getWorkerStatus() + "\nCoordinator: " + s.getCoordinatorId()
+                status.setText("Worker: " + s.getWorkerStatus() + "\nCoordinator: " + (s.getCoordinatorId() < 0 ? "NONE" : s.getCoordinatorId())
                     + "  generation: " + s.getGeneration() + "\nClient: " + s.getClientId()
                     + "\nSession: " + s.getSessionId() + "\nRemaining: " + s.getSessionRemainingMs() / 1000
                     + " s\nOperation: " + s.getOperation());

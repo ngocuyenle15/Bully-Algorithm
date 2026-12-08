@@ -98,7 +98,7 @@ public final class ServerDiscovery implements AutoCloseable {
                 if (packet.getLength() >= MAX_PACKET) continue;
                 var message = JSON.readValue(packet.getData(), packet.getOffset(), packet.getLength(), DiscoveryMessage.class);
                 if (message.version() != 1 || !clusterId.equals(message.clusterId())
-                    || !"SERVER_HELLO".equals(message.type()) || message.nodeId() <= 0
+                    || !"SERVER_HELLO".equals(message.type()) || message.nodeId() < 0
                     || message.tcpPort() < 1 || message.tcpPort() > 65535 || message.bootId() == null)
                     continue;
                 if (message.nodeId() == nodeId && bootId.equals(message.bootId())) continue;

@@ -35,7 +35,7 @@ public final class ServerNode implements AutoCloseable {
     private final LinkedHashMap<String, TcpMessage> queue = new LinkedHashMap<>();
     private final ConcurrentMap<Integer, Boolean> alive = new ConcurrentHashMap<>();
     private volatile boolean running = true, coordinator;
-    private volatile int coordinatorId;
+    private volatile int coordinatorId = -1;
     private volatile long generation;
     private volatile long selfConflictUntilNanos;
     private int failures, ticks;
@@ -43,7 +43,7 @@ public final class ServerNode implements AutoCloseable {
     private long announcedGeneration = -1;
 
     public ServerNode(Config config) throws IOException {
-        id = config.number("id", 1);
+        id = config.nonNegativeNumber("id", 0);
         var seeds = config.nodes();
         var configuredSelf = seeds.stream().filter(n -> n.id() == id).findFirst();
         heartbeatTimeout = config.number("heartbeat-timeout-ms", 1000);
@@ -344,7 +344,7 @@ public final class ServerNode implements AutoCloseable {
         if (coordinator && drop) {
             try { worker.control(control("DROP").build()); } catch (Exception ignored) { }
         }
-        coordinator = false; coordinatorId = 0; queue.clear(); lastPoll.clear(); pendingGrants.clear();
+        coordinator = false; coordinatorId = -1; queue.clear(); lastPoll.clear(); pendingGrants.clear();
     }
     private void startElection() {
         if (!running || warmingUp() || idConflict() || !workerHealthy() || !election.compareAndSet(false, true)) return;
@@ -417,13 +417,13 @@ public final class ServerNode implements AutoCloseable {
                 }
                 if (coordinator && announcedGeneration != generation) announce();
             } else if (!election.get()) {
-                if (coordinatorId == 0) startElection();
+                if (coordinatorId < 0) startElection();
                 else {
                     try {
                         var address = node(coordinatorId).orElseThrow(() -> new IOException("Coordinator not discovered"));
                         var response = Wire.call(address, Wire.message(MessageType.HEARTBEAT, UUID.randomUUID().toString(), Integer.toString(id), Map.of()), heartbeatTimeout, bindAddress, 0);
-                        int next = response.type() == MessageType.COORDINATOR_INFO ? Wire.integer(response, "id") : 0;
-                        if (next != 0 && next != coordinatorId && holdsLease(next)) {
+                        int next = response.type() == MessageType.COORDINATOR_INFO ? Wire.integer(response, "id") : -1;
+                        if (next >= 0 && next != coordinatorId && holdsLease(next)) {
                             // Old coordinator stepped down and points to a newer one: follow it if the Worker agrees.
                             coordinatorId = next; failures = 0;
                             log.info("Coordinator changed id=" + next + " (learned from heartbeat)");
@@ -433,7 +433,7 @@ public final class ServerNode implements AutoCloseable {
                         }
                     } catch (IOException e) {
                         failures++; log.info("Heartbeat timeout coordinator=" + coordinatorId + " failures=" + failures);
-                        if (failures >= failureLimit) { alive.put(coordinatorId, false); coordinatorId = 0; startElection(); }
+                        if (failures >= failureLimit) { alive.put(coordinatorId, false); coordinatorId = -1; startElection(); }
                     }
                 }
             }
@@ -447,7 +447,7 @@ public final class ServerNode implements AutoCloseable {
                             int candidate = Wire.integer(response, "id");
                             if (candidate < id) { if (!election.get()) startElection(); }
                             // Adopt a higher coordinator even while electing, but only if it really holds the lease.
-                            else if (coordinatorId == 0 && holdsLease(candidate)) {
+                            else if (coordinatorId < 0 && holdsLease(candidate)) {
                                 coordinatorId = candidate; failures = 0;
                                 log.info("Coordinator changed id=" + candidate + " (learned from GET_COORDINATOR)");
                             }
@@ -463,7 +463,7 @@ public final class ServerNode implements AutoCloseable {
     }
     private synchronized void render(String state) {
         var lines = new StringBuilder("Server " + id + " | " + state
-            + " | listen " + listener.getLocalSocketAddress() + "\nCoordinator: " + coordinatorId
+            + " | listen " + listener.getLocalSocketAddress() + "\nCoordinator: " + (coordinatorId < 0 ? "NONE" : coordinatorId)
             + " | generation: " + generation + "\n\nDiscovered servers:\n");
         for (var node : activeNodes()) lines.append(node).append(" ")
             .append(node.id() == id || alive.getOrDefault(node.id(), false) ? "ALIVE" : "OFFLINE")

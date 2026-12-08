@@ -30,6 +30,11 @@ public final class Config {
         if (value <= 0) throw new IllegalArgumentException(key + " must be positive");
         return value;
     }
+    public int nonNegativeNumber(String key, int fallback) {
+        int value = Integer.parseInt(get(key, Integer.toString(fallback)));
+        if (value < 0) throw new IllegalArgumentException(key + " must be non-negative");
+        return value;
+    }
     public boolean headless() { return Boolean.parseBoolean(get("headless", "false")); }
     public boolean flag(String key, boolean fallback) {
         String value = get(key, Boolean.toString(fallback)).trim();
@@ -58,8 +63,8 @@ public final class Config {
         if (configured.isEmpty()) return List.of();
         var nodes = Arrays.stream(configured.split(","))
             .map(NodeAddress::parse).toList();
-        if (nodes.stream().anyMatch(node -> node.id() <= 0))
-            throw new IllegalArgumentException("Server ID must be positive");
+        if (nodes.stream().anyMatch(node -> node.id() < 0))
+            throw new IllegalArgumentException("Server ID must be non-negative");
         if (nodes.stream().map(NodeAddress::id).distinct().count() != nodes.size())
             throw new IllegalArgumentException("Duplicate server ID");
         return nodes;

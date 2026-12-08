@@ -12,7 +12,7 @@ public final class WorkerState {
     private final LongSupplier clock;
     private final long leaseMs, timeoutMs;
     private final EventLog log;
-    private int coordinator;
+    private int coordinator = -1;
     private long generation, leaseUntil, lastActivity;
     private String session = "", client = "", request = "", token = "", operation = "";
     private boolean processing, releasePending;
@@ -47,7 +47,7 @@ public final class WorkerState {
     public synchronized WorkerReply control(ControlRequest r) {
         expire(); long now = clock.getAsLong();
         if (r.getAction().equals("CLAIM")) {
-            if (r.getCoordinatorId() <= 0) return reply(false, "Invalid coordinator", false);
+            if (r.getCoordinatorId() < 0) return reply(false, "Invalid coordinator", false);
             if (leaseUntil > now) return reply(false, "Coordinator lease is occupied", false);
             coordinator = r.getCoordinatorId(); generation++; leaseUntil = now + leaseMs;
             log.info("Coordinator accepted id=" + coordinator + " generation=" + generation);
